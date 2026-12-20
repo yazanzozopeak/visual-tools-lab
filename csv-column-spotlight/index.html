@@ -26,7 +26,7 @@ function parseCsv(src){
       continue;
     }
     if(c===','){field();continue;}
-    if(c==='\r'||c==='\n'){if(c==='\r'&&src[i+1]==='\n')i++;row();continue;}
+    if(c==='\r'||c==='\n'){if(c==='\r'&&src[i+1]==='\n')i++;if(v.length||fields.length||ended)row();continue;}
     if(ended)throw Error('Unexpected text after a quoted field.');
     if(c==='"'){if(v!=='')throw Error('Quote inside an unquoted field.');quoted=true;continue;}
     v+=c;

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Subtitle Overlap Map</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:clamp(16px,5vw,52px);background:#101627;color:#eef3ff;font:16px/1.5 system-ui}h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:.3em 0}small{color:#92f4da;letter-spacing:.13em}p{color:#ccd7ef}textarea{display:block;width:100%;margin:8px 0 12px;background:#1a253e;color:#fff;padding:12px;border:1px solid #7184ae;border-radius:12px;font:14px/1.45 monospace}button{font:inherit;background:#a5eddc;color:#081d19;border:0;border-radius:8px;padding:8px 14px;margin:0 6px 6px 0;font-weight:700}:focus-visible{outline:3px solid #ffc68b;outline-offset:3px}ol{list-style:none;padding:0;max-height:520px;overflow:auto}li{padding:10px 12px;margin:5px 0;background:#1a253e;border-radius:8px;overflow-wrap:anywhere}.track{position:relative;display:block;height:10px;background:#364462;margin-top:8px;border-radius:9px}.bar{position:absolute;height:100%;border-radius:9px;background:#92f4da}.hot{background:#ffb06b}#status{font-weight:bold}
+</style><main><small>CAPTION QA • OFFLINE</small><h1>Subtitle Overlap Map</h1><p>Orange bars show captions that are on screen at the same time. Text and results stay in this browser.</p><label for="src">Paste numbered SRT cues</label><textarea id="src" rows="8" maxlength="500000" spellcheck="false"></textarea>
+<button id="go">Analyze</button><button id="demo">Load sample</button><button id="test">Run self-tests</button><p id="status" role="status"></p><p id="axis"></p><ol id="rows" aria-label="Caption timeline"></ol><p>Download and open this HTML in a current browser; the sample loads automatically. The tool accepts numbered cues and comma milliseconds, without position tags on the timestamp line. Cues that touch but do not overlap are clear. Invalid blocks are listed separately. It does not rewrite the SRT file.</p></main>
+<script>
+function parse(raw){
+ const cues=[], errors=[];const blocks=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim().split(/\n[ \t]*\n+/);
+ const t='(\\d{2,4}):([0-5]\\d):([0-5]\\d),(\\d{3})';
+ const line=new RegExp('^'+t+'\\s+-->\\s+'+t+'$');
+ const ms=(a)=>+a[0]*3600000 + +a[1]*60000 + +a[2]*1000 + +a[3];
+ if(!raw.trim())return {cues,errors};
+ blocks.forEach((b,i)=>{
+  const [id,time,...body]=b.split('\n'),m=(time||'').trim().match(line);
+  if(!/^\d+$/.test(id.trim())||!m||!body.join('').trim()){errors.push(i+1);return;}
+  const start=ms(m.slice(1,5)),end=ms(m.slice(5,9));
+  if(end<=start){errors.push(i+1);return;}
+  cues.push({start,end,id,source:i+1,text:body.join('\n')});
+ });
+ return {cues,errors};
+}
+function mark(cues){
+ const sorted=[...cues].sort((a,b)=>a.start-b.start||a.end-b.end);let furthest=null;
+ const hit=new Set();
+ for(const c of sorted){
+   if(furthest&&c.start<furthest.end){hit.add(c.source);hit.add(furthest.source);}
+   if(!furthest||c.end>furthest.end)furthest=c;
+ }
+ return hit;
+}
+function block(i,a,b,text='Caption'){return i+'\n00:00:'+a+',000 --> 00:00:'+b+',000\n'+text;}
+function selfTest(){const s=block, set=(arr)=>Array.from(mark(parse(arr.join('\n\n')).cues)).sort().join(',');return [parse('').cues.length===0,parse('\uFEFF'+s(1,'01','02').replace(/\n/g,'\r\n')).cues.length===1,parse(s(1,'60','02')).errors[0]===1,parse(s(1,'02','02')).errors[0]===1,parse(s(1,'01','02','yes\nno')).cues[0].text==='yes\nno',set([s(1,'00','02'),s(2,'02','03')])==='',set([s(1,'00','09'),s(2,'02','03'),s(3,'04','05')])==='1,2,3',set([s(1,'04','08'),s(2,'00','05'),s(3,'08','09')])==='1,2',set([s(1,'00','02'),s(2,'00','04')])==='1,2'];}
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id);const src=$('src'),status=$('status'),rows=$('rows'),axis=$('axis');
+ function analyze(){
+  const {cues,errors}=parse(src.value), overlaps=mark(cues), end=cues.reduce((m,c)=>Math.max(m,c.end),1);
+  rows.replaceChildren();axis.textContent=cues.length?'Shared scale: 0 to '+(end/1000).toFixed(3)+' s':'';
+  status.textContent=cues.length+' valid • '+overlaps.size+' overlapping • '+errors.length+' invalid'+(errors.length?' (blocks '+errors.slice(0,20).join(', ')+(errors.length>20?'…':'')+')':'');
+  const fragment=document.createDocumentFragment();
+  for(const c of [...cues].sort((a,b)=>a.start-b.start).slice(0,2000)){
+   const row=document.createElement('li'), track=document.createElement('span'), bar=document.createElement('span'),hot=overlaps.has(c.source);
+   row.textContent='#'+c.id+' (block '+c.source+') · '+(c.start/1000).toFixed(3)+'–'+(c.end/1000).toFixed(3)+' s · '+(hot?'Overlap · ':'')+c.text;
+   track.className='track';track.setAttribute('aria-hidden','true');bar.className=hot?'bar hot':'bar';bar.style.left=(c.start/end*100)+'%';bar.style.width=((c.end-c.start)/end*100)+'%';track.append(bar);row.append(track);fragment.append(row);
+  }
+  if(cues.length>2000)axis.textContent+=' • Only the first 2,000 cues by time are displayed.';
+  rows.append(fragment);
+ }
+ function demo(){src.value=[block(1,'00','04','The lights come up.'),block(2,'03','06','A second line arrives early.'),block(3,'06','09','This one starts on the previous end.')].join('\n\n');analyze();}
+ $('demo').onclick=demo;$('go').onclick=analyze;$('test').onclick=()=>{const r=selfTest();status.textContent=r.filter(Boolean).length+'/'+r.length+' self-tests passed.';};demo();
+}
+</script></html>

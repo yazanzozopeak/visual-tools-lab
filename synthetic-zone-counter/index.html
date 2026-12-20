@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic Zone Counter</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:clamp(16px,5vw,46px);background:#10182b;color:#f5f7ff;font:16px/1.5 system-ui}h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:.3em 0}small{color:#99f5dc;letter-spacing:.13em}p{color:#cbd6ef}.panel{padding:14px;background:#1a253e;border:1px solid #536387;border-radius:12px;margin:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}select{font:inherit;background:#10182b;color:white;padding:6px;border:1px solid #8896b8;border-radius:7px}button{background:#a4f5dc;color:#10271e;border:0;border-radius:6px;padding:7px 12px;font:inherit;font-weight:bold}:focus-visible{outline:2px solid #ffc398;outline-offset:3px}svg{display:block;width:100%;background:#090f21;border-radius:12px}#status{font-weight:bold}
+</style><main><small>SIMULATION • OFFLINE</small><h1>Synthetic Zone Counter</h1><p>Watch three animated shapes cross a gate. The shaded band ignores small wobbles near the middle so a crossing counts only when a shape reaches the opposite side.</p><div class="panel"><button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button><label>Ignore band <select id="band"><option value="0">Off</option><option value="12" selected>Normal</option><option value="24">Wide</option></select></label><button id="test">Run self-tests</button></div><p id="status" role="status"></p><p id="testStatus" role="status"></p><svg id="plot" viewBox="0 0 640 220" role="img" aria-label="Three artificial shapes moving across a central gate"></svg><p>Download and open the HTML file. Use Play or Step and compare Off with Normal; changing the band restarts paused. One shape only wobbles near the line. Crossings count movements, not unique shapes. No camera, tracking of people, file input or network access.</p></main>
+<script>
+function stableSide(x,b){return x< -b?-1:x>b?1:0;}
+function advance(previous,x,b){const s=stableSide(x,b);return {side:s||previous,direction:s&&previous&&s!==previous?s:0};}
+function countPath(a,b){let side=0,lr=0,rl=0;for(const x of a){const r=advance(side,x,b);side=r.side;if(r.direction===1)lr++;if(r.direction===-1)rl++;}return [lr,rl];}
+function tests(){const same=(a,b)=>a.join()===b.join();return [stableSide(-12,12)===0,stableSide(12,12)===0,stableSide(13,12)===1,stableSide(-13,12)===-1,same(countPath([-25,0,25],12),[1,0]),same(countPath([25,0,-25],12),[0,1]),same(countPath([-25,4,-3,8,-25],12),[0,0]),same(countPath([0,5,20,20],12),[0,0]),same(countPath([-25,25,-25,25],12),[2,1]),same(countPath([-5,5,-5],0),[1,1]),same(countPath([-5,5,-5],12),[0,0])];}
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id),plot=$('plot');let frame=0,timer=null,sides=[0,0,0],lr=0,rl=0;
+ function graphic(tag,props){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(props))el.setAttribute(k,v);return el;}
+ function render(){const b=Number($('band').value),x=[155*Math.sin(frame*.08-1.6),120*Math.sin(frame*.057+1.6),7*Math.sin(frame*.47)];
+ plot.replaceChildren(graphic('rect',{x:320-b,y:0,width:2*b,height:220,fill:'#193e4e'}),graphic('line',{x1:320,x2:320,y1:0,y2:220,stroke:'#a4f5dc','stroke-dasharray':'7 6'}));
+ x.forEach((v,i)=>{const a=advance(sides[i],v,b);sides[i]=a.side;if(a.direction===1)lr++;if(a.direction===-1)rl++;
+ const color=['#82e9cf','#ffb182','#c4b8ff'][i],y=52+i*56;plot.append(graphic(i===1?'rect':'circle',i===1?{x:320+v-12,y:y-12,width:24,height:24,rx:4,fill:color}:{cx:320+v,cy:y,r:12,fill:color}));});
+ const msg='Left → right: '+lr+' · Right → left: '+rl;if($('status').textContent!==msg)$('status').textContent=msg;}
+ function stop(){if(timer!==null)clearInterval(timer);timer=null;$('play').textContent='Play';}
+ function step(){frame++;render();}
+ function reset(){stop();frame=0;sides=[0,0,0];lr=rl=0;render();}
+ $('play').onclick=()=>{if(timer!==null){stop();return;}timer=setInterval(step,65);$('play').textContent='Pause';};$('step').onclick=()=>{stop();step();};$('reset').onclick=reset;$('band').onchange=reset;$('test').onclick=()=>{const r=tests();$('testStatus').textContent=r.filter(Boolean).length+'/'+r.length+' crossing tests passed.';};reset();
+}
+</script></html>

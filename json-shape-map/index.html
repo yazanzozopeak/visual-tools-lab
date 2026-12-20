@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JSON Shape Map</title>
+<style>body{background:#10182b;color:#eff4ff;font:16px system-ui;margin:auto;max-width:56rem;padding:1.5rem}textarea{width:100%;box-sizing:border-box;min-height:12rem;background:#1a2841;color:#eff4ff;padding:1rem;font:inherit}button{padding:.55rem .8rem;margin:.5rem .3rem .5rem 0}article{padding:.6rem;overflow-wrap:anywhere;border-inline-start:4px solid #65dbc2;background:#1a2841;margin-block:.35rem}article[data-kind=array]{border-color:#f8bf79}article[data-kind=object]{border-color:#aab8ff}#legend{color:#c2d2ec}</style>
+<main><h1>JSON Shape Map</h1><p>See nested fields and types in JSON, without showing scalar values in the map. All processing is local. Use synthetic data for shared screenshots; field names can still be sensitive.</p><label for="input">JSON input</label><textarea id="input" spellcheck="false"></textarea>
+<button id="map">Draw map</button><button id="demo">Load sample</button><p id="status" role="status" aria-live="polite"></p><p id="legend">Blue: objects · amber: arrays · green: scalar values. Indentation indicates depth.</p><div id="result" aria-label="JSON shape map"></div>
+<details><summary>Usage and tests</summary><p>Save this file and open it locally without an internet connection. Paste JSON or load the sample. The map shows at most 240 rows and eight nesting levels; the input limit is 200,000 characters. Clear the textarea when finished with private input.</p><p>Reproduce the core tests: open browser DevTools for this local page and run runShapeTests().</p></details></main>
+<script>
+'use strict';
+function shape(text, maxRows=240, maxDepth=8){
+  if(text.length>200000)throw Error('Use up to 200,000 characters.');
+  const value=JSON.parse(text), rows=[]; let omitted=false;
+  function visit(label,v,depth){
+    if(rows.length>=maxRows || depth>maxDepth){omitted=true;return;}
+    const kind=v===null?'null':Array.isArray(v)?'array':typeof v;
+    const keys=kind==='object'||kind==='array'?Object.keys(v):[];
+    rows.push({label,kind,depth,children:keys.length});
+    for(const k of keys){
+      if(rows.length>=maxRows || depth>=maxDepth){omitted=true;break;}
+      visit(kind==='array'?'['+k+']':k,v[k],depth+1);
+    }
+  }
+  visit('$',value,0); return {rows,omitted};
+}
+function runShapeTests(){
+  const checks=[
+    ()=>shape('{}').rows[0].kind==='object',
+    ()=>shape('[]').rows[0].kind==='array',
+    ()=>shape('null').rows[0].kind==='null',
+    ()=>shape('[true,7,"private-demo"]').rows.map(x=>x.kind).join()==='array,boolean,number,string',
+    ()=>shape('[true]').rows[1].label==='[0]',
+    ()=>shape('{"a":{"b":0}}').rows.at(-1).depth===2,
+    ()=>shape('[1,2]',2).omitted && shape('[1,2]',2).rows.length===2,
+    ()=>shape('{"a":{"b":1}}',20,1).omitted,
+    ()=>!shape('[1,2]',3,1).omitted,
+    ()=>shape('{"__proto__":1}').rows[1].label==='__proto__',
+    ()=>!JSON.stringify(shape('{"a":"private-demo"}')).includes('private-demo'),
+    ()=>{try{shape('{');return false;}catch(e){return e instanceof SyntaxError;}},
+    ()=>{try{shape(' '.repeat(200001));return false;}catch(e){return e.message.includes('200,000');}}
+  ];checks.forEach((f,i)=>{if(!f())throw Error('Core test '+(i+1));});return checks.length;
+}
+if(typeof document!=='undefined'){
+ const by=id=>document.getElementById(id), input=by('input'), output=by('result'), status=by('status');
+ const draw=()=>{
+  output.replaceChildren();
+  try{const map=shape(input.value);for(const r of map.rows){const box=document.createElement('article');box.dataset.kind=r.kind;box.style.marginInlineStart=(r.depth*.8)+'rem';box.textContent=(r.label||'(empty key)')+' · '+r.kind+(r.kind==='object'||r.kind==='array'?' ('+r.children+')':'');output.append(box);}status.textContent=map.rows.length+' rows'+(map.omitted?' · truncated':'');}
+  catch(e){status.textContent=e instanceof SyntaxError?'Invalid JSON. Check quotes, braces and trailing commas.':e.message;}
+ };
+ by('map').addEventListener('click',draw);by('demo').addEventListener('click',()=>{input.value=JSON.stringify({project:{title:'Sample',clips:[{duration:16,approved:false},{duration:22,tags:[]}]},notes:null},null,2);draw();});
+}
+</script></html>

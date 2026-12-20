@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAV Peak Map</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:clamp(16px,5vw,46px);background:#101627;color:#f6f7ff;font:16px/1.5 system-ui}h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:.25em 0}small{color:#8ef5e0;letter-spacing:.13em}p{color:#c8d6ed}.panel{padding:14px;background:#1a253e;border:1px solid #536387;border-radius:12px;margin:12px 0}label{display:grid;gap:4px}input{max-width:100%;font:inherit;margin:4px 0 10px}button{background:#a4f5dc;color:#10271e;border:0;border-radius:6px;padding:7px 12px;font:inherit;font-weight:bold;margin:0 6px 6px 0}:focus-visible{outline:2px solid #ffc398;outline-offset:3px}svg{display:block;width:100%;background:#090f21;border-radius:12px}#status{font-weight:bold}
+</style><main><small>AUDIO QA • OFFLINE</small><h1>WAV Peak Map</h1><p>See peak level over time. Orange bars mark windows with samples at the digital limit. This flags a recording to inspect, not proof of audible clipping.</p><div class="panel"><label>Open a local 16-bit PCM WAV<input id="file" type="file" accept=".wav,audio/wav"></label><button id="demo">Load signal sample</button><button id="test">Run self-tests</button><p id="status" role="status"></p><p id="testStatus" role="status"></p></div><svg id="plot" viewBox="0 0 720 200" role="img" aria-label="Peak waveform from start to finish"></svg><p id="axis"></p><p>Download and open this HTML in a browser. Accepts mono or stereo uncompressed 16-bit PCM WAV files, up to 12 MiB. The map uses the maximum absolute sample across channels in each time window; it is not a loudness or true-peak meter. The synthetic sample includes a quiet segment and a deliberate full-scale burst. Audio stays local and is not played.</p></main>
+<script>
+function readWave(buffer){
+ const d=new DataView(buffer), tag=(p)=>String.fromCharCode(...new Uint8Array(buffer,p,4));
+ if(d.byteLength<12||tag(0)!=='RIFF'||tag(8)!=='WAVE')throw Error('Not a supported RIFF/WAVE file.');
+ const end=8+d.getUint32(4,true);if(end<12||end>d.byteLength)throw Error('Truncated WAV data.');let fmt=null,data=null;
+ for(let p=12;p<end;){if(p+8>end)throw Error('Truncated chunk header.');const name=tag(p),size=d.getUint32(p+4,true),at=p+8,next=at+size+(size&1);if(next>end)throw Error('Truncated WAV chunk.');
+  if(name==='fmt '&&!fmt){if(size<16)throw Error('Invalid format chunk.');fmt={format:d.getUint16(at,true),channels:d.getUint16(at+2,true),rate:d.getUint32(at+4,true),align:d.getUint16(at+12,true),bits:d.getUint16(at+14,true)};}
+  if(name==='data'&&!data)data={at,size};p=next;
+ }
+ if(!fmt||!data)throw Error('Missing audio format or data.');const {format,channels,rate,align,bits}=fmt;
+ if(format!==1||bits!==16||![1,2].includes(channels)||align!==channels*2||rate<1)throw Error('Use 16-bit mono or stereo PCM WAV.');
+ if(data.size===0||data.size%align)throw Error('Empty or incomplete sample frame.');const frames=data.size/align;
+ return {frames,channels,rate,sample:(frame,c)=>d.getInt16(data.at+frame*align+c*2,true)};
+}
+function envelope(w,maxBars=180){
+ const n=Math.min(w.frames,maxBars),bars=Array.from({length:n},()=>({peak:0,full:0}));let peak=0,full=0;
+ for(let i=0;i<w.frames;i++){const b=bars[Math.floor(i*n/w.frames)];for(let c=0;c<w.channels;c++){const s=w.sample(i,c),m=Math.abs(s)/32768;b.peak=Math.max(b.peak,m);peak=Math.max(peak,m);if(s===-32768||s===32767){b.full++;full++;}}}
+ return {bars,peak,full,seconds:w.frames/w.rate};
+}
+function fixture(samples,channels=1){const buf=new ArrayBuffer(44+samples.length*2),d=new DataView(buf),text=(p,s)=>[...s].forEach((ch,i)=>d.setUint8(p+i,ch.charCodeAt(0)));text(0,'RIFF');d.setUint32(4,buf.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,channels,true);d.setUint32(24,8000,true);d.setUint32(28,8000*channels*2,true);d.setUint16(32,channels*2,true);d.setUint16(34,16,true);text(36,'data');d.setUint32(40,samples.length*2,true);samples.forEach((v,i)=>d.setInt16(44+i*2,v,true));return buf;}
+function tests(){const throws=(f)=>{try{f();return false;}catch{return true;}},m=readWave(fixture([0,3000,-32768,32767],2)),e=envelope(m,2);const bad=fixture([1]);new DataView(bad).setUint16(34,24,true);return [m.channels===2,m.frames===2,m.sample(1,1)===32767,e.full===2,e.bars[0].full===0&&e.bars[1].full===2,e.peak===1,e.seconds===2/8000,envelope(readWave(fixture([0,0]))).peak===0,throws(()=>readWave(fixture([1]).slice(0,43))),throws(()=>readWave(bad)),throws(()=>readWave(fixture([])))];}
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id),plot=$('plot');let epoch=0;
+ function rect(x,y,w,h,fill){const el=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of Object.entries({x,y,width:w,height:h,fill}))el.setAttribute(k,v);return el;}
+ function render(w,label){const e=envelope(w),step=720/e.bars.length;plot.replaceChildren(rect(0,99,720,2,'#49618a'));e.bars.forEach((v,i)=>{const h=Math.max(1,v.peak*184);plot.append(rect(i*step,(200-h)/2,Math.max(1,step-1),h,v.full?'#ffaf70':'#71efd8'));});$('status').textContent=label+' · '+e.seconds.toFixed(3)+' s · '+w.channels+' ch · '+e.full+' full-scale samples';$('axis').textContent='0 s → '+e.seconds.toFixed(3)+' s';}
+ function demo(){epoch++;$('file').value='';const s=Array.from({length:16000},(_,i)=>i>10000&&i<10900?32767:Math.round(Math.sin(i*.22)*(i<3600?2600:15500)*(0.4+0.6*Math.abs(Math.sin(i*.0008)))));render(readWave(fixture(s)),'Synthetic signal');}
+ $('file').onchange=async()=>{const n=++epoch,f=$('file').files[0];plot.replaceChildren();$('axis').textContent='';if(!f){$('status').textContent='No WAV selected.';return;}if(f.size>12*1024*1024){$('status').textContent='Choose a WAV up to 12 MiB.';return;}$('status').textContent='Reading locally…';try{const bytes=await f.arrayBuffer();if(n===epoch)render(readWave(bytes),f.name);}catch(err){if(n===epoch)$('status').textContent=err.message;}};
+ $('test').onclick=()=>{const r=tests();$('testStatus').textContent=r.filter(Boolean).length+'/'+r.length+' WAV tests passed.';};$('demo').onclick=demo;demo();
+}
+</script></html>

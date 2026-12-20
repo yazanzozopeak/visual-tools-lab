@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Keyframe Step Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:clamp(16px,5vw,55px);max-width:900px;background:#10182b;color:#eef5ff;font:16px/1.5 system-ui,sans-serif}h1{margin:.2em 0}label{display:block;font-weight:700}textarea,input{width:100%;accent-color:#67eed0}textarea{min-height:7em;background:#1b2942;color:inherit;padding:.8rem;border:1px solid #8096b5;border-radius:8px;font:14px/1.5 monospace}svg{display:block;width:100%;background:#1b2942;border-radius:12px;margin:1rem 0}output{font-variant-numeric:tabular-nums;color:#67eed0}button{font:inherit;margin:.5rem 0;padding:.35rem .7rem}#notice{color:#ffbd93}.hint{color:#bacce5}
+</style>
+<main><h1>Keyframe Step Lab</h1><p>Compare keyframe holds and ramps visually. No file upload, dependencies, or network.</p>
+<label for="keys">Keyframes (milliseconds, value, outgoing mode)</label><p class="hint" id="help">One line per keyframe, 2–100 lines. Start at 0 ms; use integer times up to 60000 and values from −1000 to 1000. A hold changes value at the next keyframe.</p>
+<textarea id="keys" aria-describedby="help"></textarea><button id="reset" type="button">Load example</button><p id="notice" role="status"></p>
+<svg id="chart" viewBox="0 0 720 270" role="img" aria-label="Keyframe value over time, with scrub cursor"><path id="grid" d="M36 25V238H684" fill="none" stroke="#8096b5"/><path id="curve" fill="none" stroke="#67eed0" stroke-width="4"/><path id="cursor" fill="none" stroke="#b9c7ee" stroke-dasharray="5 5"/><circle id="dot" r="7" fill="#f8bb68"/></svg>
+<label for="time">Scrub time</label><input id="time" type="range" min="0" max="1" step="1" value="0"><p><output id="readout" for="time"></output></p></main>
+<script>
+const example="0, 12, hold\n1000, 12, linear\n2600, 82, hold\n3900, 40, linear\n5500, 72, linear";
+function parse(text){
+ const lines=text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ if(lines.length<2||lines.length>100) throw Error('Enter between 2 and 100 keyframes.');
+ const frames=lines.map((l,i)=>{
+  const p=l.split(',').map(s=>s.trim());
+  if(p.length!==3||!/^\d+$/.test(p[0])||!/^[-+]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(p[1])||!['hold','linear'].includes(p[2])) throw Error('Invalid keyframe on line '+(i+1)+' (excluding blank lines).');
+  const t=Number(p[0]),v=Number(p[1]); if(t>60000||Math.abs(v)>1000) throw Error('Time or value out of range on line '+(i+1)+'.');
+  return {t,v,mode:p[2]};
+ });
+ if(frames[0].t!==0) throw Error('Start at 0 ms.');
+ if(frames.some((f,i)=>i>0&&f.t<=frames[i-1].t)) throw Error('Times must increase strictly.');
+ return frames;
+}
+function at(f,t){
+ const end=f[f.length-1]; if(t<=0) return f[0].v;if(t>=end.t) return end.v;
+ const i=f.findIndex(k=>k.t>t),a=f[i-1],b=f[i];
+ return a.mode==='hold'?a.v:a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t);
+}
+function geometry(f){
+ const values=f.map(k=>k.v),min=Math.min(...values),max=Math.max(...values),dy=max-min,end=f[f.length-1].t;
+ const x=t=>36+648*t/end,y=v=>dy?220-176*(v-min)/dy:132;
+ let path='M'+x(0)+' '+y(f[0].v);
+ f.slice(1).forEach((k,i)=>{const p=f[i];if(p.mode==='hold') path+=' L'+x(k.t)+' '+y(p.v);path+=' L'+x(k.t)+' '+y(k.v);});
+ return {x,y,path,end};
+}
+function selfTest(){
+ const f=parse(example),g=geometry(f);let passed=0;
+ function expect(v){if(!v) throw Error('Self-test '+(passed+1)+' failed');passed++;}
+ function fails(s){try{parse(s);return false;}catch{return true;}}
+ expect(f.length===5);expect(at(f,-5)===12);expect(at(f,1800)===47);expect(at(f,2599)<82);expect(at(f,2600)===82);expect(at(f,3899)===82);expect(at(f,3900)===40);expect(at(f,6000)===72);expect(g.path.includes('L'+g.x(3900)+' '+g.y(82)+' L'+g.x(3900)+' '+g.y(40)));expect(geometry(parse('0,2,hold\n1,2,linear')).y(2)===132);expect(fails('0,0,linear\n0,1,hold'));expect(fails('0,0,hold\n1,,hold'));expect(fails('0,0,ease\n1,0,hold'));expect(fails('1,0,hold\n2,0,hold'));expect(fails('0,0,hold\n60001,0,hold'));return passed;
+}
+if(typeof document==='undefined'){globalThis.result=selfTest();}else{
+ const $=id=>document.getElementById(id),keys=$('keys'),time=$('time'),notice=$('notice'),curve=$('curve'),dot=$('dot'),cursor=$('cursor'),out=$('readout');let frames,g;
+ const attr=(el,k,v)=>el.setAttribute(k,String(v));
+ function draw(){if(!frames)return;const t=Number(time.value),v=at(frames,t),x=g.x(t);attr(cursor,'d','M'+x+' 25V238');attr(dot,'cx',x);attr(dot,'cy',g.y(v));out.textContent=t+' ms | value '+Number(v.toFixed(3));}
+ function update(){try{frames=parse(keys.value);g=geometry(frames);time.max=String(g.end);time.value=String(Math.min(Number(time.value),g.end));time.disabled=false;attr(curve,'d',g.path);attr(dot,'visibility','visible');notice.textContent='';draw();}catch(e){frames=null;time.disabled=true;attr(curve,'d','');attr(cursor,'d','');attr(dot,'visibility','hidden');out.textContent='';notice.textContent=e.message;}}
+ function load(){keys.value=example;time.value='0';update();}
+ keys.addEventListener('input',update);time.addEventListener('input',draw);$('reset').addEventListener('click',load);load();
+ if(new URLSearchParams(location.search).has('test')) notice.textContent=selfTest()+' logic checks passed.';
+}
+</script></html>

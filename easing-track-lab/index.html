@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Easing Track Lab</title>
+<style>body{background:#12192b;color:#e5efff;font:1rem system-ui;max-width:52rem;margin:auto;padding:1.6rem}fieldset{display:flex;gap:.65rem;flex-wrap:wrap;border:1px solid #536480}input{width:5rem;font:inherit}button{font:inherit}svg{display:block;width:100%;height:auto;margin:1rem 0;background:#1c2943;border-radius:1rem}text{fill:#e5efff;font:7px system-ui}.guide{stroke:#62748e;stroke-width:.4}.motion{stroke-width:1;fill:none}.moving{stroke-width:1;stroke:#0c1323}</style>
+<h1>Easing Track Lab</h1><p>Compare the positions of four easing curves at the same moment. Change progress or play the synthetic 2-second preview. No files or network required.</p>
+<fieldset><legend>Preview controls</legend><label>Progress (%) <input id="p" type="number" min="0" max="100" value="35" step="1"></label><button id="play" type="button">Play once</button><button id="stop" type="button">Pause</button></fieldset>
+<svg viewBox="0 0 260 107" role="img" aria-label="Four tracks compare easing position at the same time"><g id="tracks"></g></svg><output id="values" for="p"></output>
+<script>
+'use strict';
+const styles=[['Linear','#71cdf9'],['Ease in','#e29bf1'],['Ease out','#73edc0'],['Ease in-out','#ffcd72']];
+function curves(t){ if(!Number.isFinite(t)) throw new TypeError('Expected finite progress'); const u=Math.max(0,Math.min(1,t)); return [u,u*u,1-(1-u)*(1-u),u<.5?2*u*u:1-2*(1-u)*(1-u)]; }
+function position(t){return curves(t).map(x=>66+180*x);}
+if(typeof document!=='undefined'){
+ const p=document.getElementById('p'), track=document.getElementById('tracks'), values=document.getElementById('values'); let frame=null;
+ function paint(t){const xs=position(t); track.innerHTML=styles.map(([name,color],i)=>{const y=16+i*25;return '<text x="8" y="'+(y+2)+'">'+name+'</text><line class="guide" x1="66" x2="246" y1="'+y+'" y2="'+y+'"/><line class="motion" stroke="'+color+'" x1="66" x2="'+xs[i]+'" y1="'+y+'" y2="'+y+'"/><circle class="moving" fill="'+color+'" cx="'+xs[i]+'" cy="'+y+'" r="3.5"/>';}).join('');values.textContent=curves(t).map((u,i)=>styles[i][0]+': '+(u*100).toFixed(1)+'%').join(' | ');}
+ function pause(){if(frame!==null){cancelAnimationFrame(frame);frame=null;}}
+ p.addEventListener('input',()=>{pause();if(p.value!==''&&p.validity.valid)paint(Number(p.value)/100);});
+ document.getElementById('stop').addEventListener('click',pause);
+ document.getElementById('play').addEventListener('click',()=>{pause();if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches){p.value='100';paint(1);return;} let start; function step(ts){if(start===undefined)start=ts;const t=Math.min(1,(ts-start)/2000);p.value=String(Math.round(t*100));paint(t);frame=t<1?requestAnimationFrame(step):null;} frame=requestAnimationFrame(step);}); paint(.35);
+}
+</script></html>

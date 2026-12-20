@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vertical Safe Zone</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:clamp(16px,5vw,46px);background:#111529;color:#f6f1ff;font:16px/1.5 system-ui}h1{font-size:clamp(2rem,7vw,4rem);line-height:1;margin:.3em 0}small{color:#97fbdf;letter-spacing:.13em}p{color:#ced5ea}.layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:22px;align-items:start}.preview{max-width:330px;width:100%;margin:auto;position:relative;overflow:hidden;isolation:isolate;aspect-ratio:9/16;border-radius:20px;background:radial-gradient(circle at 60% 32%,#cc6b9f 0 11%,transparent 12%),linear-gradient(155deg,#173e78,#673a81 58%,#15213f)}[hidden]{display:none!important}img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}.safe,.box{position:absolute;pointer-events:none}.safe{z-index:1;outline:2px dashed #91ffd9;box-shadow:0 0 0 600px #090a19a1}.box{z-index:2;display:grid;place-items:center;overflow:hidden;background:#d1ffe9ef;color:#071d15;font-weight:800;text-align:center;border-radius:8px}.box.bad{background:#ffbf91;color:#291300}.panel,fieldset{border:1px solid #49577b;border-radius:14px;padding:12px;margin:9px 0}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}label{display:grid;gap:4px}input,select{max-width:100%;color:#fff;background:#222b47;border:1px solid #8390b0;border-radius:6px;padding:6px;font:inherit}button{background:#a7f9df;color:#09241b;border:0;border-radius:7px;padding:8px 12px;font:inherit;font-weight:700;margin:5px 5px 5px 0}:focus-visible{outline:2px solid #ffbc92;outline-offset:3px}#status{font-weight:bold}
+</style><main><small>LAYOUT QA • OFFLINE</small><h1>Vertical Safe Zone</h1><p>Check whether a title or logo fits inside margins you choose. This preview uses custom margins, not official app overlays or a device guarantee.</p>
+<div class="layout"><div class="preview" id="preview" aria-hidden="true"><img id="image" hidden alt=""><div class="safe" id="safe"></div><div class="box" id="box">TITLE</div></div><div class="panel">
+<label>Frame shape<select id="ratio"><option value="9/16">Vertical 9:16</option><option value="4/5">Portrait 4:5</option><option value="1/1">Square 1:1</option></select></label>
+<label>Optional local background image (center-cropped)<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label><p id="fileStatus" role="status"></p>
+<fieldset><legend>Reserved margins (%)</legend><div class="fields" id="margins"></div></fieldset><fieldset><legend>Title box (%)</legend><div class="fields" id="position"></div></fieldset><button id="demo">Reset sample</button><button id="test">Run self-tests</button><p id="status" role="status"></p><p id="testStatus" role="status"></p></div></div>
+<p>Download and open this HTML in a browser. Try moving the sample title lower to see it turn orange. Reset restores the sample and clears any selected image. Images are never sent anywhere. Boxes are measured as percentages of the frame; no video or image is exported.</p></main>
+<script>
+function fits(x,y,w,h,t,r,b,l){return x>=l&&y>=t&&x+w<=100-r&&y+h<=100-b;}
+function tests(){return [[20,20,50,20,10,10,20,10,true],[10,10,80,70,10,10,20,10,true],[9,10,80,70,10,10,20,10,false],[10,9,80,70,10,10,20,10,false],[10,10,81,70,10,10,20,10,false],[10,10,80,71,10,10,20,10,false]].map(c=>fits(...c.slice(0,8))===c[8]);}
+if(typeof document!=='undefined'){
+ const $=id=>document.getElementById(id);let url=null;
+ const defs={margins:[['t','Top',12,45],['r','Right',16,45],['b','Bottom',24,45],['l','Left',8,45]],position:[['x','From left',14,99],['y','From top',58,99],['w','Width',60,100],['h','Height',13,100]]};
+ for(const [section,specs] of Object.entries(defs))for(const [id,title,n,max] of specs){const label=document.createElement('label'),i=document.createElement('input');label.textContent=title;i.id=id;i.type='number';i.min=(id==='w'||id==='h')?1:0;i.max=max;i.step=1;i.value=n;label.append(i);$(section).append(label);i.oninput=render;}
+ function rect(el,x,y,w,h){Object.assign(el.style,{left:x+'%',top:y+'%',width:w+'%',height:h+'%'});}
+ function render(){
+  $('preview').style.aspectRatio=$('ratio').value;
+  const ids=['x','y','w','h','t','r','b','l'], values=ids.map(id=>$(id).valueAsNumber);
+  if(values.some((n,i)=>!Number.isInteger(n)||n<Number($(ids[i]).min)||n>Number($(ids[i]).max))){$('status').textContent='Enter whole numbers inside the allowed ranges.';$('box').hidden=true;$('safe').hidden=true;return;}
+  const [x,y,w,h,t,r,b,l]=values;const pass=fits(x,y,w,h,t,r,b,l);
+  $('box').hidden=false;$('safe').hidden=false;
+  rect($('safe'),l,t,100-r-l,100-t-b);rect($('box'),x,y,w,h);$('box').className=pass?'box':'box bad';
+  $('status').textContent=pass?'Title fits inside the chosen margins.':'Part of the title is outside the chosen margins.';
+ }
+ function clearImage(){if(url)URL.revokeObjectURL(url);url=null;$('image').removeAttribute('src');$('image').hidden=true;}
+ function demo(){clearImage();$('file').value='';$('fileStatus').textContent='';$('ratio').value='9/16';for(const specs of Object.values(defs))for(const [id,,n] of specs)$(id).value=n;render();}
+ $('file').onchange=()=>{clearImage();const f=$('file').files[0];if(!f){$('fileStatus').textContent='';return;}
+  if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>8*1024*1024){$('fileStatus').textContent='Choose PNG, JPEG or WebP up to 8 MB.';return;}
+  const current=url=URL.createObjectURL(f);const image=$('image');$('fileStatus').textContent='Opening image…';
+  image.onload=()=>{if(current!==url)return;image.hidden=false;$('fileStatus').textContent='Local image loaded.';};image.onerror=()=>{if(current!==url)return;clearImage();$('fileStatus').textContent='Could not open that image.';};image.src=url;
+ };
+ $('test').onclick=()=>{const r=tests();$('testStatus').textContent=r.filter(Boolean).length+'/'+r.length+' geometry tests passed.';};$('demo').onclick=demo;$('ratio').onchange=render;demo();
+}
+</script></html>

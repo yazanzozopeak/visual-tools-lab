@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSV Column Spotlight</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:#0b1220;color:#e8f0ff;--edge:#35476a;--panel:#17233a;--accent:#69e8c6}*{box-sizing:border-box}
+body{max-width:950px;margin:auto;padding:clamp(16px,5vw,56px)} header p{max-width:64ch;color:#bac9e4}h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1;margin:.25em 0;letter-spacing:-.05em}.eyebrow{color:var(--accent);font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+.panel{padding:18px;border:1px solid var(--edge);background:var(--panel);border-radius:16px;margin:18px 0}
+label{font-weight:700;display:block;margin:10px 0 5px}textarea,select,button,input{font:inherit;color:inherit}textarea,select{background:#0b1220;border:1px solid #7186ac;border-radius:8px;padding:8px}textarea{width:100%;min-height:110px;resize:vertical;font:14px/1.45 ui-monospace,monospace}button{background:#203456;border:1px solid #7186ac;border-radius:8px;padding:7px 12px;margin:4px 8px 4px 0;cursor:pointer}button.primary{background:var(--accent);color:#08241c;font-weight:800}input{max-width:100%}:focus-visible{outline:2px solid #ffd782;outline-offset:3px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}.stat{padding:9px 12px;background:#0b1220;border-radius:8px}.stat strong{font-size:1.55rem;display:block;color:var(--accent)}#bars{padding:0;list-style:none}#bars li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:12px;align-items:center;margin:10px 0}#bars .name{overflow-wrap:anywhere}#bars progress{width:100%;accent-color:var(--accent)}#status{min-height:1.5em;color:#ffdd92}.small{color:#bac9e4;font-size:.9rem}
+</style>
+<body><header><span class="eyebrow">Offline data lens</span><h1>CSV Column Spotlight</h1><p>See blanks, repeated values and the most common entries in one column. Paste a comma-separated CSV or open a UTF-8 CSV up to 2 MB. This page does not send your data anywhere.</p></header>
+<main><div class="panel"><label for="upload">Choose a local CSV</label><input id="upload" type="file" accept=".csv,text/csv"><label for="data">Or paste CSV</label><textarea id="data" spellcheck="false"></textarea><div><button id="analyze" class="primary">Analyze</button><button id="sample">Load synthetic example</button></div><p id="status" role="status" aria-live="polite"></p></div>
+<section id="results" class="panel" hidden><label for="column">Column to inspect</label><select id="column"></select><h2>Breakdown</h2><div id="stats"></div><h3>Top values</h3><ul id="bars"></ul><p class="small">Outer whitespace is ignored; case is kept. “Repeated” counts extra nonblank occurrences, not the first occurrence of each value.</p></section></main>
+<script id="core">
+function parseCsv(src){
+  src=src.replace(/^\uFEFF/,'');
+  const rows=[]; let fields=[], v='', quoted=false, ended=false;
+  const field=()=>{fields.push(v); v=''; ended=false;};
+  const row=()=>{field(); rows.push(fields); fields=[];};
+  for(let i=0;i<src.length;i++){
+    const c=src[i];
+    if(quoted){
+      if(c==='"'&&src[i+1]==='"'){v+='"'; i++;}
+      else if(c==='"'){quoted=false; ended=true;}
+      else v+=c;
+      continue;
+    }
+    if(c===','){field();continue;}
+    if(c==='\r'||c==='\n'){if(c==='\r'&&src[i+1]==='\n')i++;row();continue;}
+    if(ended)throw Error('Unexpected text after a quoted field.');
+    if(c==='"'){if(v!=='')throw Error('Quote inside an unquoted field.');quoted=true;continue;}
+    v+=c;
+  }
+  if(quoted)throw Error('Unclosed quoted field.');
+  if(v.length||fields.length||ended)row();
+  if(!rows.length)throw Error('CSV needs a header row.');
+  const headers=rows.shift().map(x=>x.trim());
+  if(headers.some(x=>x==='')||new Set(headers).size!==headers.length)throw Error('Headers must be nonempty and unique.');
+  if(rows.some(r=>r.length!==headers.length))throw Error('A row has a different number of fields than the header.');
+  return {headers,rows};
+}
+function profile(rows,index){
+  const values=new Map();let blanks=0;
+  for(const row of rows){const k=row[index].trim();if(!k){blanks++;continue;}values.set(k,(values.get(k)||0)+1);}
+  return {rows:rows.length,blanks,distinct:values.size,repeats:rows.length-blanks-values.size,top:[...values].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'en')).slice(0,10)};
+}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const mock='Store,Channel,Status\nCedar Shop,Web,Ready\nCedar Shop,Web,\n"North, Inc.",Direct,Ready\nPine Shop,Web,Draft\nPine Shop,Direct,Ready\n,Browser,Draft\n';
+let parsed; const limit=2*1024*1024;
+function render(){
+  const p=profile(parsed.rows,Number($('column').value));
+  $('stats').replaceChildren(); $('bars').replaceChildren();
+  for(const [label,num] of [['Rows',p.rows],['Blanks',p.blanks],['Distinct',p.distinct],['Repeated',p.repeats]]){
+    const c=document.createElement('div'), n=document.createElement('strong');c.className='stat';n.textContent=num;c.append(n,label);$('stats').append(c);
+  }
+  if(!p.top.length){const li=document.createElement('li');li.textContent='No nonblank values.';$('bars').append(li);}
+  for(const [value,count] of p.top){
+    const li=document.createElement('li'), name=document.createElement('span'), bar=document.createElement('progress'), n=document.createElement('span');
+    name.className='name';name.textContent=value;bar.max=p.top[0][1];bar.value=count;bar.setAttribute('aria-label','Occurrences of '+value);n.textContent=count;li.append(name,bar,n);$('bars').append(li);
+  }
+}
+function analyze(){
+  $('results').hidden=true;
+  try{
+    if(new TextEncoder().encode($('data').value).length>limit)throw Error('Use a CSV of 2 MB or smaller.');
+    parsed=parseCsv($('data').value);
+    $('column').replaceChildren(...parsed.headers.map((name,i)=>new Option(name,String(i))));
+    $('results').hidden=false;render();$('status').textContent='Ready. '+parsed.headers.length+' columns found.';
+  }catch(e){$('status').textContent=e.message;}
+}
+$('analyze').onclick=analyze;$('sample').onclick=()=>{$('data').value=mock;analyze();};$('column').onchange=render;
+$('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>limit){$('results').hidden=true;$('status').textContent='Use a CSV of 2 MB or smaller.';return;}try{$('data').value=await f.text();analyze();}catch{$('results').hidden=true;$('status').textContent='Could not read the file.';}};
+</script></body></html>

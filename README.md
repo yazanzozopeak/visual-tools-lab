@@ -39,6 +39,12 @@ Run `node audit-regression.cjs` in the repository root: the baseline covers 20 t
 
 [Frame Difference Explorer](frame-difference-explorer/README.md) is a README-only prototype, not a working tool or part of the counts.
 
+## Related ZoZoPeak projects | مشاريع ZoZoPeak المرتبطة
+
+- [Button Evolution — interactive UI gallery](https://github.com/yazanzozopeak/button-evolution)
+- [Frame Window Calculator — video frames and FPS](https://github.com/yazanzozopeak/frame-window-calculator)
+- [Public project directory | دليل جميع المشاريع العامة](https://github.com/yazanzozopeak/zozopeak-tools-showcase/blob/main/PROJECTS.md)
+
 ## Licensing
 
 Publication and open-source licensing are separate. No open-source license has been added to this repository.
